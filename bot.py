@@ -5,27 +5,26 @@ Ishga tushirish:  pip install -r requirements.txt  ->  python bot.py
 import asyncio
 import html
 import logging
+import os
 import re
 import sqlite3
 from pathlib import Path
 
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-# ================== SOZLAMALAR (faqat shu joyni o'zgartiring) ==================
-BOT_TOKEN = "9012151955:AAFvsvkckpb5LkYosr9KBNMuzqLxMhjSJK8"   # @BotFather beradi
-ADMIN_ID = 7349877336                          # sizning ID raqamingiz (botga /id yozing)
+# ================== SOZLAMALAR ==================
+BOT_TOKEN = os.getenv("BOT_TOKEN") or "9012151955:AAFvsvkckpb5LkYosr9KBNMuzqLxMhjSJK8"
+ADMIN_ID = int(os.getenv("ADMIN_ID") or "7349877336")
 
-# (kanal, havola). Bot shu kanalda ADMIN bo'lishi shart.
-# Ochiq kanal:  ("@kanalim", "https://t.me/kanalim")
-# Yopiq kanal:  (-1001234567890, "https://t.me/+taklifHavolasi")
 CHANNELS = [
     ("@Eng_sara_kinol", "https://t.me/Eng_sara_kinol"),
 ]
-# ===============================================================================
+# ================================================
 
 db = sqlite3.connect(Path(__file__).with_name("kino.db"))
 db.execute("CREATE TABLE IF NOT EXISTS movies (code TEXT PRIMARY KEY, file_id TEXT, kind TEXT, caption TEXT)")
@@ -102,7 +101,7 @@ async def give_movie(message: Message, bot: Bot, code: str):
 @dp.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message, command: CommandObject, bot: Bot):
     save_user(message.from_user.id)
-    if command.args and command.args.isdigit():      # t.me/botingiz?start=144
+    if command.args and command.args.isdigit():
         await give_movie(message, bot, command.args)
         return
     await message.answer("🎬 Assalomu alaykum! Kino kodini yuboring.\nMasalan: <code>144</code>")
@@ -149,7 +148,7 @@ async def list_movies(message: Message):
     for code, caption in rows:
         plain = html.unescape(re.sub(r"<[^>]+>", "", caption)).replace("\n", " ")
         lines.append(f"{code} — {html.escape(plain[:40])}")
-    for i in range(0, len(lines), 40):      # uzun ro'yxat bo'lib-bo'lib yuboriladi
+    for i in range(0, len(lines), 40):
         await message.answer("\n".join(lines[i:i + 40]))
 
 
@@ -176,7 +175,6 @@ async def check_channels(message: Message, bot: Bot):
         await message.answer(text)
 
 
-# Kanaldagi postni botga forward qilsangiz, kanal ID sini aytadi
 @dp.message(F.from_user.id == ADMIN_ID, F.chat.type == "private", F.forward_origin.type == "channel")
 async def channel_id(message: Message):
     chat = message.forward_origin.chat
@@ -212,8 +210,19 @@ async def check_subscription(callback: CallbackQuery, bot: Bot):
         pass
 
 
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get("/", lambda request: web.Response(text="Bot is running!"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
+
 async def main():
     logging.basicConfig(level=logging.INFO)
+    await start_web_server()
     bot = Bot(BOT_TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
     await dp.start_polling(bot)
 
